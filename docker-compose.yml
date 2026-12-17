@@ -1,0 +1,58 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: connector
+      POSTGRES_USER: connector
+      POSTGRES_PASSWORD: connector
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U connector -d connector"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  db-test:
+    image: postgres:16
+    profiles: ["test"]
+    environment:
+      POSTGRES_DB: connector_test
+      POSTGRES_USER: connector
+      POSTGRES_PASSWORD: connector
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U connector -d connector_test"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: .
+    environment:
+      DATABASE_URL: postgresql+psycopg://connector:connector@db:5432/connector
+      CURSOR_OVERLAP_SECONDS: ${CURSOR_OVERLAP_SECONDS:-60}
+      GITHUB_REPOSITORY: ${GITHUB_REPOSITORY:-}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      GITLAB_PROJECT: ${GITLAB_PROJECT:-}
+      GITLAB_TOKEN: ${GITLAB_TOKEN:-}
+      GITLAB_URL: ${GITLAB_URL:-https://gitlab.com}
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  tests:
+    profiles: ["test"]
+    build: .
+    environment:
+      TEST_DATABASE_URL: postgresql+psycopg://connector:connector@db-test:5432/connector_test
+    depends_on:
+      db-test:
+        condition: service_healthy
+    command: ["pytest", "-q"]
+
+volumes:
+  postgres_data:
